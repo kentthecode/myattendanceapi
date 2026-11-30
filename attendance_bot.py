@@ -70,20 +70,44 @@ def compute_session_deadline(current_dt: datetime, max_run_minutes: int) -> date
     return min(hard_cap, current_dt + timedelta(minutes=30))
 
 def login(page: Page, username: str, password: str) -> bool:
-    log(f"Opening login page: {LOGIN_URL}")
-    page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_timeout(1500)
-    if "/site/login" not in page.url:
-        return True
-    user_input = page.locator('input[name*="user" i], input[name*="login" i], input[name*="email" i], input[name*="identity" i], input[type="text"]').first
-    pass_input = page.locator('input[type="password"]').first
-    user_input.wait_for(state="visible", timeout=15000)
-    user_input.fill(username)
-    pass_input.fill(password)
-    page.locator('button[type="submit"], input[type="submit"]').first.click()
-    page.wait_for_load_state("domcontentloaded", timeout=30000)
-    page.wait_for_timeout(2000)
-    return "/site/login" not in page.url
+    for attempt in range(1, 4):
+        log(f"Opening login page (attempt {attempt}/3): {LOGIN_URL}")
+        try:
+            page.goto(LOGIN_URL, wait_until="networkidle", timeout=60000)
+        except Exception:
+            page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(1500)
+        if "/site/login" not in page.url:
+            log(f"Already logged in at {page.url}")
+            return True
+        user_input = page.locator(
+            'input[name*="user" i], input[name*="login" i], input[name*="email" i], '
+            'input[name*="identity" i], input[type="text"]'
+        ).first
+        pass_input = page.locator('input[type="password"]').first
+        user_input.wait_for(state="visible", timeout=20000)
+        user_input.click()
+        user_input.fill(username)
+        pass_input.click()
+        pass_input.fill(password)
+        submit_btn = page.locator('button[type="submit"], input[type="submit"]').first
+        submit_btn.click()
+
+        # Wait up to 25 seconds for POST redirect off /site/login
+        for _ in range(25):
+            page.wait_for_timeout(1000)
+            if "/site/login" not in page.url:
+                log(f"Login successful! Redirected to {page.url}")
+                return True
+
+        try:
+            snippet = " | ".join(
+                [line.strip() for line in page.locator("body").inner_text(timeout=3000).splitlines() if line.strip()][:12]
+            )
+            log(f"Still on {page.url} after 25s. Page text: {snippet}")
+        except Exception as exc:
+            log(f"Still on {page.url} after 25s ({exc})")
+    return False
 
 def parse_live_classes_from_dashboard_html(html: str) -> List[str]:
     live_ids: List[str] = []
