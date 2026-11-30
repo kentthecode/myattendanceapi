@@ -41,7 +41,7 @@ jobs:
           MAX_RUN_MINUTES: ${{ github.event.inputs.max_run_minutes || '320' }}
         run: python attendance_bot.py
       - name: Auto-Chain Afternoon Session if School Day Not Finished
-        if: always()
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
